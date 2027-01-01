@@ -1,26 +1,61 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
+/*
+ * Paleta de colores Licorera 31 · Edicion Fin de Ano
+ * - Fondo principal negro obsidiana: #090807
+ * - Tarjetas elevadas: #141210
+ * - Acento dorado champagne: #D4AF37 / #F3D37A
+ * - Texto principal marfil: #FAF7F2
+ * - Verde WhatsApp: #25D366
+ */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-sans), system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-display), Georgia, serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #090807;
+    color: #faf7f2;
+  }
+
+  body {
+    overflow-x: hidden;
+    background-image:
+      radial-gradient(ellipse 80% 45% at 50% -10%, rgba(212, 175, 55, 0.14), transparent 70%),
+      radial-gradient(circle at 85% 20%, rgba(243, 211, 122, 0.05), transparent 40%),
+      radial-gradient(circle at 12% 75%, rgba(212, 175, 55, 0.04), transparent 40%);
+    background-attachment: fixed;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Utilidad para ocultar barra de scroll horizontal en filtros de categoria */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Brillo sutil dorado en botones principales */
+.gold-glow {
+  box-shadow: 0 8px 30px -10px rgba(212, 175, 55, 0.45);
+}
+
+/* Animacion suave de entrada para tarjetas y drawer */
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeSlideUp 0.35s ease-out both;
 }

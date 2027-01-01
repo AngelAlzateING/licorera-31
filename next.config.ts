@@ -1,9 +1,12 @@
 import type { NextConfig } from "next";
 
+// Configuracion de Next.js para Licorera 31.
+// Desactivamos cacheComponents para garantizar que los precios actualizados
+// desde /admin se muestren siempre en tiempo real con `dynamic = 'force-dynamic'`.
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  images: {
+    unoptimized: true,
+  },
   turbopack: {
     rules: {
       "*.css": {
