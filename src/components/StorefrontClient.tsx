@@ -46,8 +46,12 @@ const CART_STORAGE_KEY = "licorera31_cart_v1";
  */
 function getPlanchonPrice(price: number): number {
   if (price <= 0) return 0;
+  // Productos economicos ($1.000 a $10.000): solo +$1.000 o +$2.000
+  if (price >= 1000 && price <= 10000) {
+    return price <= 5000 ? price + 1000 : price + 2000;
+  }
   if (price < 15000) {
-    const raw = Math.max(price * 1.55, price + 4000);
+    const raw = Math.max(price * 1.45, price + 4000);
     return Math.ceil(raw / 1000) * 1000;
   }
   const raw = Math.max(price * 1.45, price + 15000);
