@@ -58,10 +58,10 @@ export async function POST(request: Request) {
     const productIds = Array.from(qtyMap.keys());
     const supabase = getSupabaseServerClient();
 
-    // Consultar precios reales y stock vigente desde Supabase
+    // Consultar precios reales, disponibilidad y existencias vigentes desde Supabase
     const { data: dbProducts, error: fetchError } = await supabase
       .from("products")
-      .select("id, name, volume, price, in_stock")
+      .select("id, name, volume, price, in_stock, stock_quantity")
       .in("id", productIds);
 
     if (fetchError || !dbProducts) {
@@ -71,7 +71,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const productMap = new Map<string, Pick<PublicProduct, "id" | "name" | "volume" | "price" | "in_stock">>();
+    const productMap = new Map<
+      string,
+      Pick<PublicProduct, "id" | "name" | "volume" | "price" | "in_stock" | "stock_quantity">
+    >();
     for (const p of dbProducts) {
       productMap.set(p.id, p);
     }
@@ -87,9 +90,19 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
-      if (!product.in_stock) {
+      if (!product.in_stock || (product.stock_quantity !== null && product.stock_quantity <= 0)) {
         return NextResponse.json(
           { error: `"${product.name}" se agotó. Quítalo del carrito para continuar.` },
+          { status: 400 }
+        );
+      }
+      if (product.stock_quantity !== null && quantity > product.stock_quantity) {
+        return NextResponse.json(
+          {
+            error: `Solo quedan ${product.stock_quantity} ${
+              product.stock_quantity === 1 ? "unidad" : "unidades"
+            } de "${product.name}". Ajusta la cantidad en tu carrito.`,
+          },
           { status: 400 }
         );
       }

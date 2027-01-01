@@ -92,7 +92,26 @@ export async function POST(request: Request) {
       );
     }
 
-    return NextResponse.json({ product: data }, { status: 201 });
+    // Si se especifico una cantidad exacta de existencias, guardarla tambien
+    let finalProduct = data;
+    if (
+      body.stock_quantity !== undefined &&
+      body.stock_quantity !== null &&
+      String(body.stock_quantity).trim() !== ""
+    ) {
+      const qty = Math.max(0, Math.round(Number(body.stock_quantity) || 0));
+      const { data: updatedQty } = await supabase.rpc(
+        "admin_update_stock_quantity",
+        {
+          p_secret: getAdminDbSecret(),
+          p_id: data.id,
+          p_stock_quantity: qty,
+        }
+      );
+      if (updatedQty) finalProduct = updatedQty;
+    }
+
+    return NextResponse.json({ product: finalProduct }, { status: 201 });
   } catch (err) {
     console.error("Error en POST /api/admin/products:", err);
     return NextResponse.json(

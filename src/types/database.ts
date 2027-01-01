@@ -19,6 +19,8 @@ export interface Product {
   image_url: string;
   badge: string | null;
   in_stock: boolean;
+  /** Existencias numericas exactas (null = disponible sin limite numerico definido) */
+  stock_quantity: number | null;
   sort_order: number;
   created_at: string;
   updated_at: string;

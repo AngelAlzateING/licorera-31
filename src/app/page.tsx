@@ -18,7 +18,7 @@ export default async function HomePage() {
     const { data, error } = await supabase
       .from("products")
       .select(
-        "id, name, description, category, volume, price, image_url, badge, in_stock, sort_order, created_at, updated_at"
+        "id, name, description, category, volume, price, image_url, badge, in_stock, stock_quantity, sort_order, created_at, updated_at"
       )
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true });

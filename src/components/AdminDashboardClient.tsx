@@ -57,6 +57,7 @@ interface ProductFormState {
   image_url: string;
   badge: string;
   in_stock: boolean;
+  stock_quantity: string;
   sort_order: string;
 }
 
@@ -71,6 +72,7 @@ const EMPTY_FORM: ProductFormState = {
   image_url: "/images/products/tapa-roja-special-750.jpg",
   badge: "Edición 31",
   in_stock: true,
+  stock_quantity: "",
   sort_order: "10",
 };
 
@@ -116,11 +118,19 @@ export default function AdminDashboardClient({
     pendingCountInitial > 0 ? "pending" : "products"
   );
 
-  // Borradores de precios editables por id de producto
+  // Borradores de precios y existencias editables por id de producto
   const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>(() => {
     const map: Record<string, string> = {};
     for (const p of initialProducts) {
       map[p.id] = p.price > 0 ? String(p.price) : "";
+    }
+    return map;
+  });
+
+  const [stockDrafts, setStockDrafts] = useState<Record<string, string>>(() => {
+    const map: Record<string, string> = {};
+    for (const p of initialProducts) {
+      map[p.id] = p.stock_quantity !== null ? String(p.stock_quantity) : "";
     }
     return map;
   });
@@ -166,6 +176,13 @@ export default function AdminDashboardClient({
       const next: Record<string, string> = { ...prev };
       for (const p of list) {
         next[p.id] = p.price > 0 ? String(p.price) : prev[p.id] ?? "";
+      }
+      return next;
+    });
+    setStockDrafts((prev) => {
+      const next: Record<string, string> = { ...prev };
+      for (const p of list) {
+        next[p.id] = p.stock_quantity !== null ? String(p.stock_quantity) : "";
       }
       return next;
     });
@@ -327,6 +344,43 @@ export default function AdminDashboardClient({
     }
   };
 
+  // Guardar existencias numericas exactas de un producto
+  const saveSingleStock = async (productId: string) => {
+    const raw = (stockDrafts[productId] ?? "").replace(/\D/g, "");
+    const nextQty = raw === "" ? null : Number(raw);
+
+    setSavingId(productId);
+    try {
+      const res = await fetch(`/api/admin/products/${productId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stock_quantity: nextQty }),
+      });
+      if (!res.ok) {
+        showFeedback("No se pudieron guardar las existencias.");
+        return;
+      }
+      const data = (await res.json()) as { product: Product };
+      setProducts((prev) =>
+        prev.map((p) => (p.id === productId ? data.product : p))
+      );
+      setStockDrafts((prev) => ({
+        ...prev,
+        [productId]:
+          data.product.stock_quantity !== null
+            ? String(data.product.stock_quantity)
+            : "",
+      }));
+      showFeedback(
+        data.product.stock_quantity === null
+          ? "Existencias sin límite numérico"
+          : `Existencias actualizadas: ${data.product.stock_quantity} uds`
+      );
+    } finally {
+      setSavingId(null);
+    }
+  };
+
   // Alternar En stock / Agotado
   const toggleStock = async (product: Product) => {
     setSavingId(product.id);
@@ -397,6 +451,7 @@ export default function AdminDashboardClient({
       image_url: p.image_url,
       badge: p.badge ?? "",
       in_stock: p.in_stock,
+      stock_quantity: p.stock_quantity !== null ? String(p.stock_quantity) : "",
       sort_order: String(p.sort_order),
     });
     setFormError(null);
@@ -427,6 +482,9 @@ export default function AdminDashboardClient({
         image_url: formState.image_url.trim(),
         badge: formState.badge.trim(),
         in_stock: formState.in_stock,
+        stock_quantity: formState.stock_quantity.trim()
+          ? Number(formState.stock_quantity.replace(/\D/g, ""))
+          : null,
         sort_order: Number(formState.sort_order) || 10,
       };
 
@@ -453,6 +511,11 @@ export default function AdminDashboardClient({
       setPriceDrafts((prev) => ({
         ...prev,
         [saved.id]: saved.price > 0 ? String(saved.price) : "",
+      }));
+      setStockDrafts((prev) => ({
+        ...prev,
+        [saved.id]:
+          saved.stock_quantity !== null ? String(saved.stock_quantity) : "",
       }));
       setModalOpen(false);
       showFeedback(isEdit ? "Producto actualizado ✅" : "Producto creado ✅");
@@ -910,6 +973,17 @@ export default function AdminDashboardClient({
                           Pendiente de precio
                         </span>
                       )}
+                      {p.stock_quantity !== null && (
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                            p.stock_quantity <= 3
+                              ? "border-amber-400/50 bg-amber-500/15 text-amber-300"
+                              : "border-emerald-400/40 bg-emerald-500/10 text-emerald-300"
+                          }`}
+                        >
+                          Stock: {p.stock_quantity} uds
+                        </span>
+                      )}
                     </div>
 
                     <h3 className="mt-1 font-display text-lg font-bold text-[#FAF7F2]">
@@ -965,6 +1039,32 @@ export default function AdminDashboardClient({
                       <Save className="h-3.5 w-3.5" />
                       Guardar
                     </button>
+
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={stockDrafts[p.id] ?? ""}
+                        onChange={(e) =>
+                          setStockDrafts((prev) => ({
+                            ...prev,
+                            [p.id]: e.target.value.replace(/\D/g, ""),
+                          }))
+                        }
+                        placeholder="Uds"
+                        title="Existencias (vacío = sin límite)"
+                        className="w-16 rounded-xl border border-white/15 bg-[#0A0908] px-2 py-2 text-center text-xs font-bold text-[#FAF7F2] outline-none focus:border-emerald-400"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void saveSingleStock(p.id)}
+                        disabled={savingId === p.id}
+                        className="rounded-xl border border-white/15 bg-[#1B1814] px-2.5 py-2 text-[11px] font-bold text-[#E5DEC9] hover:border-emerald-400/60 hover:text-emerald-300 disabled:opacity-60"
+                        title="Guardar existencias"
+                      >
+                        Uds
+                      </button>
+                    </div>
 
                     <button
                       type="button"
@@ -1280,6 +1380,25 @@ export default function AdminDashboardClient({
                     className="w-full rounded-xl border border-white/10 bg-[#0A0908] px-3.5 py-2.5 text-sm text-[#FAF7F2] outline-none focus:border-[#D4AF37]"
                   />
                 </div>
+                <div>
+                  <label className="mb-1 block text-xs text-[#C9C1B4]">
+                    Existencias (vacío = sin límite)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={formState.stock_quantity}
+                    onChange={(e) =>
+                      setFormState({
+                        ...formState,
+                        stock_quantity: e.target.value.replace(/\D/g, ""),
+                      })
+                    }
+                    placeholder="Ej: 7"
+                    className="w-full rounded-xl border border-white/10 bg-[#0A0908] px-3.5 py-2.5 text-sm font-bold text-emerald-300 outline-none focus:border-[#D4AF37]"
+                  />
+                </div>
+
                 <div>
                   <label className="mb-1 block text-xs text-[#C9C1B4]">
                     Orden en tienda

@@ -64,6 +64,32 @@ export async function PATCH(request: Request, context: RouteContext) {
       return NextResponse.json({ product: data });
     }
 
+    // Caso 2b: actualizacion rapida de existencias numericas (stock_quantity)
+    if (keys.length === 1 && keys[0] === "stock_quantity") {
+      const parsedQty =
+        body.stock_quantity === null ||
+        body.stock_quantity === undefined ||
+        String(body.stock_quantity).trim() === ""
+          ? null
+          : Math.max(0, Math.round(Number(body.stock_quantity) || 0));
+
+      const { data, error } = await supabase.rpc("admin_update_stock_quantity", {
+        p_secret: secret,
+        p_id: id,
+        p_stock_quantity: parsedQty,
+      });
+
+      if (error) {
+        console.error("Error RPC admin_update_stock_quantity:", error);
+        return NextResponse.json(
+          { error: "No se pudieron actualizar las existencias." },
+          { status: 500 }
+        );
+      }
+
+      return NextResponse.json({ product: data });
+    }
+
     // Caso 3: edicion completa del producto
     const originalPrice =
       body.original_price === null ||
@@ -99,7 +125,27 @@ export async function PATCH(request: Request, context: RouteContext) {
       );
     }
 
-    return NextResponse.json({ product: data });
+    let finalProduct = data;
+    if ("stock_quantity" in body) {
+      const parsedQty =
+        body.stock_quantity === null ||
+        body.stock_quantity === undefined ||
+        String(body.stock_quantity).trim() === ""
+          ? null
+          : Math.max(0, Math.round(Number(body.stock_quantity) || 0));
+
+      const { data: updatedQty } = await supabase.rpc(
+        "admin_update_stock_quantity",
+        {
+          p_secret: secret,
+          p_id: id,
+          p_stock_quantity: parsedQty,
+        }
+      );
+      if (updatedQty) finalProduct = updatedQty;
+    }
+
+    return NextResponse.json({ product: finalProduct });
   } catch (err) {
     console.error("Error en PATCH /api/admin/products/[id]:", err);
     return NextResponse.json(

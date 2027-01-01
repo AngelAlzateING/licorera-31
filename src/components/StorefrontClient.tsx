@@ -154,14 +154,24 @@ export default function StorefrontClient({
     };
   }, []);
 
-  // Mantener el carrito alineado con el precio/stock mas reciente
+  // Mantener el carrito alineado con el precio, disponibilidad y existencias mas recientes
   useEffect(() => {
     setCart((prev) =>
       prev
         .map((item) => {
           const latest = products.find((p) => p.id === item.product.id);
           if (!latest || !latest.in_stock || latest.price <= 0) return null;
-          return { product: latest, quantity: item.quantity };
+          if (latest.stock_quantity !== null && latest.stock_quantity <= 0) {
+            return null;
+          }
+          const maxQty =
+            latest.stock_quantity !== null
+              ? Math.min(latest.stock_quantity, 50)
+              : 50;
+          return {
+            product: latest,
+            quantity: Math.min(item.quantity, maxQty),
+          };
         })
         .filter((item): item is CartItem => item !== null)
     );
@@ -213,9 +223,21 @@ export default function StorefrontClient({
     }, 2200);
   };
 
-  // Agregar al carrito
+  // Agregar al carrito respetando existencias disponibles
   const addToCart = (product: PublicProduct) => {
     if (!product.in_stock || product.price <= 0) return;
+    if (product.stock_quantity !== null && product.stock_quantity <= 0) return;
+
+    const maxQty =
+      product.stock_quantity !== null
+        ? Math.min(product.stock_quantity, 50)
+        : 50;
+    const currentQty = getQtyInCart(product.id);
+    if (currentQty >= maxQty) {
+      showToast(`Máximo disponible: ${maxQty} ${maxQty === 1 ? "unidad" : "unidades"}`);
+      return;
+    }
+
     setCompletedOrder(null);
     setOrderError(null);
     setCart((prev) => {
@@ -223,7 +245,7 @@ export default function StorefrontClient({
       if (existing) {
         return prev.map((item) =>
           item.product.id === product.id
-            ? { ...item, quantity: Math.min(item.quantity + 1, 50) }
+            ? { ...item, quantity: Math.min(item.quantity + 1, maxQty) }
             : item
         );
       }
@@ -232,16 +254,20 @@ export default function StorefrontClient({
     showToast(`Agregado: ${product.name}`);
   };
 
-  // Cambiar cantidad en el carrito
+  // Cambiar cantidad en el carrito (respetando el limite de existencias)
   const updateQuantity = (productId: string, delta: number) => {
     setOrderError(null);
     setCart((prev) =>
       prev
-        .map((item) =>
-          item.product.id === productId
-            ? { ...item, quantity: item.quantity + delta }
-            : item
-        )
+        .map((item) => {
+          if (item.product.id !== productId) return item;
+          const maxQty =
+            item.product.stock_quantity !== null
+              ? Math.min(item.product.stock_quantity, 50)
+              : 50;
+          const nextQty = Math.min(item.quantity + delta, maxQty);
+          return { ...item, quantity: nextQty };
+        })
         .filter((item) => item.quantity > 0)
     );
   };
@@ -478,7 +504,14 @@ export default function StorefrontClient({
             {filteredProducts.map((product) => {
               const qty = getQtyInCart(product.id);
               const hasPrice = product.price > 0;
-              const isOutOfStock = !product.in_stock;
+              const isOutOfStock =
+                !product.in_stock ||
+                (product.stock_quantity !== null && product.stock_quantity <= 0);
+              const maxQty =
+                product.stock_quantity !== null
+                  ? Math.min(product.stock_quantity, 50)
+                  : 50;
+              const atStockLimit = qty >= maxQty;
 
               return (
                 <article
@@ -508,6 +541,21 @@ export default function StorefrontClient({
                     {isOutOfStock && (
                       <span className="absolute left-3 top-3 rounded-full border border-red-400/50 bg-red-950/90 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-red-200">
                         Agotado
+                      </span>
+                    )}
+
+                    {/* Indicador de existencias exactas (cuando tiene conteo registrado) */}
+                    {!isOutOfStock && product.stock_quantity !== null && (
+                      <span
+                        className={`absolute bottom-3 left-3 rounded-full border px-3 py-1 text-[11px] font-bold backdrop-blur-md ${
+                          product.stock_quantity <= 3
+                            ? "border-amber-400/60 bg-amber-950/85 text-amber-200"
+                            : "border-emerald-400/40 bg-[#090807]/85 text-emerald-300"
+                        }`}
+                      >
+                        {product.stock_quantity <= 3
+                          ? `¡Solo quedan ${product.stock_quantity}!`
+                          : `${product.stock_quantity} disponibles`}
                       </span>
                     )}
 
@@ -603,7 +651,8 @@ export default function StorefrontClient({
                               <button
                                 type="button"
                                 onClick={() => updateQuantity(product.id, 1)}
-                                className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#D4AF37] text-[#090807] transition hover:brightness-110"
+                                disabled={atStockLimit}
+                                className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#D4AF37] text-[#090807] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
                                 aria-label="Agregar una unidad"
                               >
                                 <Plus className="h-4 w-4 stroke-[2.5]" />
@@ -829,7 +878,11 @@ export default function StorefrontClient({
                             <button
                               type="button"
                               onClick={() => updateQuantity(item.product.id, 1)}
-                              className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#D4AF37] text-[#090807]"
+                              disabled={
+                                item.product.stock_quantity !== null &&
+                                item.quantity >= item.product.stock_quantity
+                              }
+                              className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#D4AF37] text-[#090807] disabled:cursor-not-allowed disabled:opacity-40"
                               aria-label="Aumentar"
                             >
                               <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
