@@ -39,6 +39,21 @@ import type { CartItem, PublicProduct } from "@/types/database";
 
 const CART_STORAGE_KEY = "licorera31_cart_v1";
 
+/**
+ * Calcula a cuanto suelen vender cada producto en el evento (El Planchón),
+ * donde inflan los precios. Sirve como comparacion visual para mostrar
+ * cuanto ahorra el cliente comprando con nosotros.
+ */
+function getPlanchonPrice(price: number): number {
+  if (price <= 0) return 0;
+  if (price < 15000) {
+    const raw = Math.max(price * 1.55, price + 4000);
+    return Math.ceil(raw / 1000) * 1000;
+  }
+  const raw = Math.max(price * 1.45, price + 15000);
+  return Math.ceil(raw / 5000) * 5000;
+}
+
 interface StorefrontClientProps {
   initialProducts: PublicProduct[];
 }
@@ -235,6 +250,15 @@ export default function StorefrontClient({
     () => cart.reduce((acc, item) => acc + item.product.price * item.quantity, 0),
     [cart]
   );
+  const totalPlanchonCOP = useMemo(
+    () =>
+      cart.reduce(
+        (acc, item) => acc + getPlanchonPrice(item.product.price) * item.quantity,
+        0
+      ),
+    [cart]
+  );
+  const totalSavingsCOP = Math.max(0, totalPlanchonCOP - totalCOP);
 
   // Obtener cantidad actual de un producto en el carrito
   const getQtyInCart = (productId: string) =>
@@ -770,50 +794,67 @@ export default function StorefrontClient({
                           </a>
                         </div>
                       ) : (
-                        /* Producto con precio listo para agregar al carrito */
-                        <div className="flex items-center justify-between gap-3">
-                          <div>
-                            <span className="block text-[10px] font-medium uppercase tracking-wider text-[#8E8577]">
-                              Precio COP
+                        /* Producto con precio listo para agregar al carrito + comparacion El Planchón */
+                        <div className="space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-emerald-950/25 px-3 py-1.5 text-[11px]">
+                            <span className="text-[#B8AFA0]">
+                              En El Planchón:{" "}
+                              <span className="font-semibold text-red-300/90 line-through">
+                                {formatCOP(getPlanchonPrice(product.price))}
+                              </span>
                             </span>
-                            <span className="text-2xl font-extrabold tracking-tight text-[#F3D37A]">
-                              {formatCOP(product.price)}
+                            <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 font-extrabold text-emerald-300">
+                              Ahorras{" "}
+                              {formatCOP(
+                                getPlanchonPrice(product.price) - product.price
+                              )}
                             </span>
                           </div>
 
-                          {qty === 0 ? (
-                            <button
-                              type="button"
-                              onClick={() => addToCart(product)}
-                              className="gold-glow inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#F3D37A] to-[#D4AF37] px-5 py-3 text-sm font-bold text-[#090807] transition hover:brightness-110 active:scale-95"
-                            >
-                              <Plus className="h-4 w-4 stroke-[2.5]" />
-                              Agregar
-                            </button>
-                          ) : (
-                            <div className="flex items-center gap-2 rounded-2xl border border-[#D4AF37]/50 bg-[#1D1914] p-1">
-                              <button
-                                type="button"
-                                onClick={() => updateQuantity(product.id, -1)}
-                                className="flex h-9 w-9 items-center justify-center rounded-xl bg-black/40 text-[#FAF7F2] transition hover:bg-black/70"
-                                aria-label="Quitar una unidad"
-                              >
-                                <Minus className="h-4 w-4" />
-                              </button>
-                              <span className="min-w-6 text-center text-sm font-bold text-[#F3D37A]">
-                                {qty}
+                          <div className="flex items-center justify-between gap-3">
+                            <div>
+                              <span className="block text-[10px] font-medium uppercase tracking-wider text-[#8E8577]">
+                                Nuestro precio
                               </span>
+                              <span className="text-2xl font-extrabold tracking-tight text-[#F3D37A]">
+                                {formatCOP(product.price)}
+                              </span>
+                            </div>
+
+                            {qty === 0 ? (
                               <button
                                 type="button"
-                                onClick={() => updateQuantity(product.id, 1)}
-                                disabled={atStockLimit}
-                                className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#D4AF37] text-[#090807] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
-                                aria-label="Agregar una unidad"
+                                onClick={() => addToCart(product)}
+                                className="gold-glow inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#F3D37A] to-[#D4AF37] px-5 py-3 text-sm font-bold text-[#090807] transition hover:brightness-110 active:scale-95"
                               >
                                 <Plus className="h-4 w-4 stroke-[2.5]" />
+                                Agregar
                               </button>
-                            </div>
-                          )}
+                            ) : (
+                              <div className="flex items-center gap-2 rounded-2xl border border-[#D4AF37]/50 bg-[#1D1914] p-1">
+                                <button
+                                  type="button"
+                                  onClick={() => updateQuantity(product.id, -1)}
+                                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-black/40 text-[#FAF7F2] transition hover:bg-black/70"
+                                  aria-label="Quitar una unidad"
+                                >
+                                  <Minus className="h-4 w-4" />
+                                </button>
+                                <span className="min-w-6 text-center text-sm font-bold text-[#F3D37A]">
+                                  {qty}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => updateQuantity(product.id, 1)}
+                                  disabled={atStockLimit}
+                                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#D4AF37] text-[#090807] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+                                  aria-label="Agregar una unidad"
+                                >
+                                  <Plus className="h-4 w-4 stroke-[2.5]" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       )}
                     </div>
@@ -1124,9 +1165,23 @@ export default function StorefrontClient({
               )}
             </div>
 
-            {/* Footer fijo con total y boton de pedido por WhatsApp */}
+            {/* Footer fijo con comparacion de ahorro vs El Planchón, total y boton WhatsApp */}
             {cart.length > 0 && !completedOrder && (
               <div className="border-t border-[#D4AF37]/25 bg-[#12100D] p-5">
+                {totalSavingsCOP > 0 && (
+                  <div className="mb-3 flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-950/30 px-3 py-2 text-xs">
+                    <span className="text-[#C9C1B4]">
+                      En El Planchón:{" "}
+                      <span className="text-red-300/90 line-through">
+                        {formatCOP(totalPlanchonCOP)}
+                      </span>
+                    </span>
+                    <span className="font-extrabold text-emerald-300">
+                      Ahorras {formatCOP(totalSavingsCOP)}
+                    </span>
+                  </div>
+                )}
+
                 <div className="mb-3 flex items-center justify-between">
                   <span className="text-sm text-[#C9C1B4]">Total a pagar</span>
                   <span className="text-2xl font-extrabold text-[#F3D37A]">
