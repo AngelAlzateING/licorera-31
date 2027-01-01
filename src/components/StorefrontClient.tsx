@@ -38,6 +38,7 @@ import type { CartItem, PublicProduct } from "@/types/database";
  */
 
 const CART_STORAGE_KEY = "licorera31_cart_v1";
+const MIN_ORDER_COP = 40000;
 
 /**
  * Calcula a cuanto suelen vender cada producto en el evento (El Planchón),
@@ -340,6 +341,15 @@ export default function StorefrontClient({
       return;
     }
 
+    if (totalCOP < MIN_ORDER_COP) {
+      setOrderError(
+        `El pedido mínimo es de ${formatCOP(MIN_ORDER_COP)}. Te faltan ${formatCOP(
+          MIN_ORDER_COP - totalCOP
+        )} para poder pedir.`
+      );
+      return;
+    }
+
     setIsSubmitting(true);
     setOrderError(null);
 
@@ -460,7 +470,7 @@ export default function StorefrontClient({
               </div>
               <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/30 px-3 py-2">
                 <Truck className="h-4 w-4 shrink-0 text-[#F3D37A]" />
-                <span>Domicilio a El Planchón · Gratis desde $40.000</span>
+                <span>Domicilio a El Planchón · Pedido mínimo $40.000</span>
               </div>
               <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/30 px-3 py-2">
                 <Wallet className="h-4 w-4 shrink-0 text-[#F3D37A]" />
@@ -1169,24 +1179,52 @@ export default function StorefrontClient({
               )}
             </div>
 
-            {/* Footer fijo con comparacion de ahorro vs El Planchón, domicilio, total y boton WhatsApp */}
+            {/* Footer fijo con pedido minimo obligatorio ($40.000), ahorro vs El Planchón y boton WhatsApp */}
             {cart.length > 0 && !completedOrder && (
               <div className="border-t border-[#D4AF37]/25 bg-[#12100D] p-5">
-                {totalCOP >= 40000 ? (
-                  <div className="mb-2.5 flex items-center gap-2 rounded-xl border border-[#D4AF37]/35 bg-[#D4AF37]/10 px-3 py-1.5 text-xs font-bold text-[#F3D37A]">
+                {totalCOP >= MIN_ORDER_COP ? (
+                  <div className="mb-2.5 flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-950/30 px-3 py-2 text-xs font-bold text-emerald-300">
                     <Truck className="h-3.5 w-3.5 shrink-0" />
-                    ¡Domicilio GRATIS a El Planchón desbloqueado!
+                    Pedido mínimo cumplido · Domicilio gratis a El Planchón ✅
                   </div>
                 ) : (
-                  <div className="mb-2.5 flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-[#C9C1B4]">
-                    <Truck className="h-3.5 w-3.5 shrink-0 text-[#F3D37A]" />
-                    <span>
-                      Te faltan{" "}
-                      <strong className="text-[#F3D37A]">
-                        {formatCOP(40000 - totalCOP)}
-                      </strong>{" "}
-                      para domicilio gratis (o domicilio $4.000)
-                    </span>
+                  <div className="mb-3 rounded-xl border border-amber-400/45 bg-amber-500/15 p-3 text-xs">
+                    <div className="flex items-center justify-between gap-2 font-bold text-amber-200">
+                      <span className="flex items-center gap-1.5">
+                        <Truck className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                        Pedido mínimo obligatorio: {formatCOP(MIN_ORDER_COP)}
+                      </span>
+                      <span className="text-amber-300">
+                        {Math.min(100, Math.round((totalCOP / MIN_ORDER_COP) * 100))}%
+                      </span>
+                    </div>
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/50">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-amber-400 to-[#F3D37A] transition-all"
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            Math.round((totalCOP / MIN_ORDER_COP) * 100)
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                    <div className="mt-2 flex items-center justify-between gap-2 text-[#E5DEC9]">
+                      <span>
+                        Te faltan{" "}
+                        <strong className="text-[#F3D37A]">
+                          {formatCOP(MIN_ORDER_COP - totalCOP)}
+                        </strong>{" "}
+                        para pedir
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setIsCartOpen(false)}
+                        className="font-extrabold text-[#F3D37A] underline hover:brightness-110"
+                      >
+                        + Agregar más
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -1214,12 +1252,14 @@ export default function StorefrontClient({
                 <button
                   type="submit"
                   form="whatsapp-checkout-form"
-                  disabled={isSubmitting}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#25D366] px-5 py-4 text-sm font-extrabold text-[#090807] shadow-[0_8px_24px_-6px_rgba(37,211,102,0.6)] transition hover:brightness-110 active:scale-[0.98] disabled:opacity-60"
+                  disabled={isSubmitting || totalCOP < MIN_ORDER_COP}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#25D366] px-5 py-4 text-sm font-extrabold text-[#090807] shadow-[0_8px_24px_-6px_rgba(37,211,102,0.6)] transition hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-[#8E8577] disabled:shadow-none"
                 >
                   <MessageCircle className="h-5 w-5" />
                   {isSubmitting
                     ? "Registrando pedido..."
+                    : totalCOP < MIN_ORDER_COP
+                    ? `Agrega ${formatCOP(MIN_ORDER_COP - totalCOP)} más (mín. $40.000)`
                     : "Hacer pedido por WhatsApp"}
                 </button>
               </div>

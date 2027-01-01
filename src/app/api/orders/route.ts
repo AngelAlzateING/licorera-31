@@ -125,6 +125,16 @@ export async function POST(request: Request) {
       });
     }
 
+    if (total < 40000) {
+      return NextResponse.json(
+        {
+          error:
+            "El pedido mínimo para domicilio a El Planchón es de $40.000 COP. Agrega más productos para continuar.",
+        },
+        { status: 400 }
+      );
+    }
+
     // Registrar el pedido en Supabase mediante la funcion SECURITY DEFINER
     const { data: createdOrder, error: rpcError } = await supabase.rpc(
       "create_public_order",
