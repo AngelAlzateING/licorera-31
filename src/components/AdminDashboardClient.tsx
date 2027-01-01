@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  Boxes,
   Check,
   CheckCircle2,
   ClipboardList,
@@ -13,6 +14,7 @@ import {
   Lock,
   LogOut,
   MessageCircle,
+  Minus,
   Package,
   Plus,
   RefreshCw,
@@ -38,7 +40,7 @@ import type { Order, OrderStatus, Product } from "@/types/database";
  *    escribirle directo al cliente por WhatsApp.
  */
 
-type AdminTab = "pending" | "products" | "orders";
+type AdminTab = "pending" | "stock" | "products" | "orders";
 
 interface AdminDashboardClientProps {
   initialAuthenticated: boolean;
@@ -137,6 +139,7 @@ export default function AdminDashboardClient({
 
   const [savingId, setSavingId] = useState<string | null>(null);
   const [bulkSaving, setBulkSaving] = useState(false);
+  const [bulkStockSaving, setBulkStockSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -153,7 +156,17 @@ export default function AdminDashboardClient({
     [products]
   );
   const inStockCount = useMemo(
-    () => products.filter((p) => p.in_stock).length,
+    () =>
+      products.filter(
+        (p) => p.in_stock && (p.stock_quantity === null || p.stock_quantity > 0)
+      ).length,
+    [products]
+  );
+  const soldOutCount = useMemo(
+    () =>
+      products.filter(
+        (p) => !p.in_stock || (p.stock_quantity !== null && p.stock_quantity <= 0)
+      ).length,
     [products]
   );
   const totalSales = useMemo(
@@ -344,10 +357,11 @@ export default function AdminDashboardClient({
     }
   };
 
-  // Guardar existencias numericas exactas de un producto
-  const saveSingleStock = async (productId: string) => {
+  // Guardar existencias numericas exactas de un producto (si es 0 se marca Agotado automaticamente)
+  const saveSingleStock = async (productId: string, overrideQty?: number | null) => {
     const raw = (stockDrafts[productId] ?? "").replace(/\D/g, "");
-    const nextQty = raw === "" ? null : Number(raw);
+    const nextQty =
+      overrideQty !== undefined ? overrideQty : raw === "" ? null : Number(raw);
 
     setSavingId(productId);
     try {
@@ -372,12 +386,63 @@ export default function AdminDashboardClient({
             : "",
       }));
       showFeedback(
-        data.product.stock_quantity === null
+        data.product.stock_quantity === 0
+          ? `"${data.product.name}" en 0 → marcado como AGOTADO`
+          : data.product.stock_quantity === null
           ? "Existencias sin límite numérico"
           : `Existencias actualizadas: ${data.product.stock_quantity} uds`
       );
     } finally {
       setSavingId(null);
+    }
+  };
+
+  // Ajustar borrador de existencias con botones - / +
+  const stepStockDraft = (productId: string, delta: number) => {
+    setStockDrafts((prev) => {
+      const raw = (prev[productId] ?? "").replace(/\D/g, "");
+      const current = raw === "" ? 0 : Number(raw);
+      return { ...prev, [productId]: String(Math.max(0, current + delta)) };
+    });
+  };
+
+  // Guardar todas las existencias modificadas en un solo clic
+  const saveAllStock = async () => {
+    const updates = products
+      .map((p) => {
+        const raw = (stockDrafts[p.id] ?? "").replace(/\D/g, "");
+        const nextQty = raw === "" ? null : Number(raw);
+        return { id: p.id, stock_quantity: nextQty, changed: nextQty !== p.stock_quantity };
+      })
+      .filter((u) => u.changed)
+      .map(({ id, stock_quantity }) => ({ id, stock_quantity }));
+
+    if (updates.length === 0) {
+      showFeedback("No hay cambios de existencias por guardar.");
+      return;
+    }
+
+    setBulkStockSaving(true);
+    try {
+      const res = await fetch("/api/admin/products/bulk-stock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ updates }),
+      });
+      if (!res.ok) {
+        showFeedback("Error guardando las existencias.");
+        return;
+      }
+      const data = (await res.json()) as { products: Product[] };
+      const updatedMap = new Map(data.products.map((p) => [p.id, p]));
+      setProducts((prev) => prev.map((p) => updatedMap.get(p.id) ?? p));
+      showFeedback(
+        `Existencias actualizadas en ${data.products.length} ${
+          data.products.length === 1 ? "producto" : "productos"
+        } ✅`
+      );
+    } finally {
+      setBulkStockSaving(false);
     }
   };
 
@@ -781,6 +846,30 @@ export default function AdminDashboardClient({
 
             <button
               type="button"
+              onClick={() => setActiveTab("stock")}
+              className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2.5 text-xs font-bold transition sm:text-sm ${
+                activeTab === "stock"
+                  ? "bg-emerald-400 text-[#090807]"
+                  : "border border-white/10 bg-[#141210] text-[#C9C1B4] hover:border-emerald-400/50"
+              }`}
+            >
+              <Boxes className="h-4 w-4" />
+              Existencias
+              {soldOutCount > 0 && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] ${
+                    activeTab === "stock"
+                      ? "bg-[#090807]/15 text-[#090807]"
+                      : "bg-red-500/20 text-red-300"
+                  }`}
+                >
+                  {soldOutCount} agot.
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setActiveTab("products")}
               className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2.5 text-xs font-bold transition sm:text-sm ${
                 activeTab === "products"
@@ -929,12 +1018,190 @@ export default function AdminDashboardClient({
                             </strong>
                           </p>
                         )}
+
+                        {/* Control rapido de existencias tambien desde aqui */}
+                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/10 pt-2.5">
+                          <span className="text-[11px] font-semibold text-[#B2A99B]">
+                            Existencias:
+                          </span>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={stockDrafts[p.id] ?? ""}
+                            onChange={(e) =>
+                              setStockDrafts((prev) => ({
+                                ...prev,
+                                [p.id]: e.target.value.replace(/\D/g, ""),
+                              }))
+                            }
+                            placeholder="Ej: 10"
+                            className="w-20 rounded-lg border border-white/15 bg-[#0A0908] px-2.5 py-1.5 text-center text-xs font-bold text-emerald-300 outline-none focus:border-emerald-400"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void saveSingleStock(p.id)}
+                            disabled={savingId === p.id}
+                            className="rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-bold text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-60"
+                          >
+                            Guardar uds
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void saveSingleStock(p.id, 0)}
+                            disabled={savingId === p.id}
+                            className="rounded-lg border border-red-400/35 bg-red-500/10 px-2.5 py-1.5 text-[11px] font-bold text-red-300 hover:bg-red-500/20 disabled:opacity-60"
+                          >
+                            0 (Agotar)
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ))}
                 </div>
               </div>
             )}
+          </section>
+        )}
+
+        {/* SECCION 1B: APARTADO DEDICADO DE EXISTENCIAS / INVENTARIO */}
+        {activeTab === "stock" && (
+          <section className="mt-5 space-y-4">
+            <div className="flex flex-col justify-between gap-3 rounded-3xl border border-emerald-400/35 bg-emerald-500/10 p-5 sm:flex-row sm:items-center">
+              <div>
+                <h2 className="flex items-center gap-2 font-display text-xl font-bold text-emerald-200">
+                  <Boxes className="h-5 w-5" />
+                  Control de existencias ({inStockCount} disponibles ·{" "}
+                  {soldOutCount} agotados)
+                </h2>
+                <p className="mt-1 text-xs text-[#E5DEC9] sm:text-sm">
+                  Pon cuántas unidades tienes de cada producto. Si pones{" "}
+                  <strong>0</strong>, aparecerá automáticamente como{" "}
+                  <strong>Agotado</strong> en la tienda y motivará a los
+                  clientes a comprar lo que queda.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void saveAllStock()}
+                disabled={bulkStockSaving}
+                className="shrink-0 rounded-2xl bg-emerald-400 px-5 py-3 text-sm font-extrabold text-[#090807] transition hover:brightness-110 disabled:opacity-60"
+              >
+                {bulkStockSaving ? "Guardando..." : "Guardar todas"}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {products.map((p) => {
+                const isZero =
+                  !p.in_stock ||
+                  (p.stock_quantity !== null && p.stock_quantity <= 0);
+                const isLow =
+                  !isZero &&
+                  p.stock_quantity !== null &&
+                  p.stock_quantity <= 5;
+                return (
+                  <div
+                    key={p.id}
+                    className={`flex items-center gap-3.5 rounded-3xl border bg-[#141210] p-3.5 ${
+                      isZero
+                        ? "border-red-500/45"
+                        : isLow
+                        ? "border-amber-400/45"
+                        : "border-white/10"
+                    }`}
+                  >
+                    <img
+                      src={p.image_url}
+                      alt={p.name}
+                      className={`h-20 w-16 shrink-0 rounded-2xl object-cover ${
+                        isZero ? "opacity-45 grayscale" : ""
+                      }`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-[#D4AF37]">
+                          {p.volume}
+                        </span>
+                        {isZero ? (
+                          <span className="rounded-full border border-red-400/50 bg-red-500/15 px-2 py-0.5 text-[10px] font-bold text-red-300">
+                            AGOTADO (0)
+                          </span>
+                        ) : isLow ? (
+                          <span className="rounded-full border border-amber-400/50 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                            Últimas {p.stock_quantity}
+                          </span>
+                        ) : p.stock_quantity !== null ? (
+                          <span className="rounded-full border border-emerald-400/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                            {p.stock_quantity} uds
+                          </span>
+                        ) : (
+                          <span className="rounded-full border border-white/15 bg-black/30 px-2 py-0.5 text-[10px] text-[#9E9586]">
+                            Sin límite
+                          </span>
+                        )}
+                      </div>
+
+                      <h3 className="mt-0.5 truncate font-display text-sm font-bold text-[#FAF7F2] sm:text-base">
+                        {p.name}
+                      </h3>
+
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => stepStockDraft(p.id, -1)}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-[#0A0908] text-[#FAF7F2] hover:border-[#D4AF37]"
+                          aria-label="Restar 1 existencia"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </button>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={stockDrafts[p.id] ?? ""}
+                          onChange={(e) =>
+                            setStockDrafts((prev) => ({
+                              ...prev,
+                              [p.id]: e.target.value.replace(/\D/g, ""),
+                            }))
+                          }
+                          placeholder="∞"
+                          className="h-8 w-16 rounded-lg border border-white/15 bg-[#0A0908] text-center text-sm font-extrabold text-[#FAF7F2] outline-none focus:border-emerald-400"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => stepStockDraft(p.id, 1)}
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-[#0A0908] text-[#FAF7F2] hover:border-[#D4AF37]"
+                          aria-label="Sumar 1 existencia"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void saveSingleStock(p.id)}
+                          disabled={savingId === p.id}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-400 px-3 text-xs font-extrabold text-[#090807] hover:brightness-110 disabled:opacity-60"
+                        >
+                          <Save className="h-3 w-3" />
+                          Guardar
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void saveSingleStock(p.id, 0)}
+                          disabled={savingId === p.id}
+                          className="h-8 rounded-lg border border-red-400/40 bg-red-500/10 px-2.5 text-[11px] font-bold text-red-300 hover:bg-red-500/20 disabled:opacity-60"
+                          title="Poner en 0 y marcar como Agotado"
+                        >
+                          0
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </section>
         )}
 

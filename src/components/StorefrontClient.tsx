@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  ArrowRight,
   CheckCircle2,
   Clock,
   ExternalLink,
+  Flame,
   MessageCircle,
   Minus,
   Plus,
@@ -55,6 +57,7 @@ export default function StorefrontClient({
   const [products, setProducts] = useState<PublicProduct[]>(initialProducts);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("Todos");
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
 
   // Estado del carrito y panel desplegable
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -186,10 +189,31 @@ export default function StorefrontClient({
     return ["Todos", ...Array.from(set)];
   }, [products]);
 
-  // Filtrado por categoria y busqueda
+  // Estadisticas de escasez y urgencia para motivar la compra de lo que queda
+  const stockInsights = useMemo(() => {
+    const soldOut = products.filter(
+      (p) => !p.in_stock || (p.stock_quantity !== null && p.stock_quantity <= 0)
+    );
+    const available = products.filter(
+      (p) => p.in_stock && (p.stock_quantity === null || p.stock_quantity > 0)
+    );
+    const lowStock = available
+      .filter((p) => p.stock_quantity !== null && p.stock_quantity <= 5)
+      .sort((a, b) => (a.stock_quantity ?? 99) - (b.stock_quantity ?? 99));
+    return {
+      soldOutCount: soldOut.length,
+      availableCount: available.length,
+      lowStock,
+    };
+  }, [products]);
+
+  // Filtrado por categoria, disponibilidad y busqueda
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return products.filter((p) => {
+      const isOut =
+        !p.in_stock || (p.stock_quantity !== null && p.stock_quantity <= 0);
+      if (onlyAvailable && isOut) return false;
       const matchesCategory =
         selectedCategory === "Todos" || p.category === selectedCategory;
       const matchesSearch =
@@ -200,7 +224,7 @@ export default function StorefrontClient({
         p.volume.toLowerCase().includes(q);
       return matchesCategory && matchesSearch;
     });
-  }, [products, searchQuery, selectedCategory]);
+  }, [products, searchQuery, selectedCategory, onlyAvailable]);
 
   // Totales del carrito
   const totalItems = useMemo(
@@ -419,8 +443,67 @@ export default function StorefrontClient({
         </div>
       </section>
 
+      {/* Banner dinamico de urgencia y escasez: motiva a asegurar lo que queda */}
+      {(stockInsights.soldOutCount > 0 || stockInsights.lowStock.length > 0) && (
+        <section className="mx-auto max-w-6xl px-4 pb-5 sm:px-6">
+          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-400/35 bg-gradient-to-r from-amber-500/15 via-[#1A140C] to-orange-500/10 px-4 py-3.5 sm:flex-row sm:items-center sm:px-5">
+            <div className="flex items-start gap-3">
+              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-400/20 text-amber-300">
+                <Flame className="h-5 w-5 animate-pulse" />
+              </div>
+              <div>
+                <p className="text-sm font-extrabold text-amber-200">
+                  {stockInsights.soldOutCount > 0
+                    ? `¡Se están agotando rápido! Ya volaron ${stockInsights.soldOutCount} ${
+                        stockInsights.soldOutCount === 1
+                          ? "producto hoy"
+                          : "productos hoy"
+                      }`
+                    : "¡Últimas unidades para el brindis de este 31!"}
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-[#E5DEC9]">
+                  {stockInsights.lowStock.length > 0 ? (
+                    <>
+                      Asegura lo que queda antes de medianoche:{" "}
+                      <strong className="text-[#F3D37A]">
+                        {stockInsights.lowStock
+                          .slice(0, 2)
+                          .map(
+                            (item) =>
+                              `${item.name} (${
+                                item.stock_quantity === 1
+                                  ? "¡última unidad!"
+                                  : `solo ${item.stock_quantity}`
+                              })`
+                          )
+                          .join(" · ")}
+                      </strong>
+                    </>
+                  ) : (
+                    `Aún nos quedan ${stockInsights.availableCount} referencias disponibles. ¡Haz tu pedido ahora antes de que se agoten!`
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {stockInsights.soldOutCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setOnlyAvailable((v) => !v)}
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-amber-400 px-4 py-2 text-xs font-extrabold text-[#090807] transition hover:brightness-110"
+              >
+                {onlyAvailable
+                  ? "Ver todo el catálogo"
+                  : `Ver solo lo que queda (${stockInsights.availableCount})`}
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
       {/* Buscador y filtros por categoria */}
-      <section className="mx-auto max-w-6xl px-4 pb-5 sm:px-6">
+      <section id="catalogo-31" className="mx-auto max-w-6xl px-4 pb-5 sm:px-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           {/* Input de busqueda */}
           <div className="relative w-full sm:max-w-sm">
@@ -444,8 +527,8 @@ export default function StorefrontClient({
             )}
           </div>
 
-          {/* Pastillas de categorias */}
-          <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+          {/* Pastillas de categorias y filtro rapido de disponibles */}
+          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
             {categories.map((cat) => {
               const active = selectedCategory === cat;
               return (
@@ -463,6 +546,17 @@ export default function StorefrontClient({
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => setOnlyAvailable((v) => !v)}
+              className={`shrink-0 rounded-full border px-3.5 py-2 text-xs font-bold transition sm:text-sm ${
+                onlyAvailable
+                  ? "border-emerald-400/60 bg-emerald-500/20 text-emerald-200"
+                  : "border-white/10 bg-[#141210] text-[#A89F91] hover:border-emerald-400/40 hover:text-emerald-200"
+              }`}
+            >
+              {onlyAvailable ? "✓ Solo disponibles" : "Solo disponibles"}
+            </button>
           </div>
         </div>
       </section>
@@ -537,23 +631,40 @@ export default function StorefrontClient({
                       </span>
                     )}
 
-                    {/* Etiqueta de agotado */}
+                    {/* Overlay y sello llamativo de Agotado (prueba social de alta demanda) */}
                     {isOutOfStock && (
-                      <span className="absolute left-3 top-3 rounded-full border border-red-400/50 bg-red-950/90 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-red-200">
-                        Agotado
-                      </span>
+                      <>
+                        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/45 p-4">
+                          <div className="rounded-2xl border border-red-400/60 bg-[#140909]/90 px-4 py-2.5 text-center shadow-2xl backdrop-blur-md">
+                            <span className="block text-sm font-extrabold uppercase tracking-[0.2em] text-red-200">
+                              Agotado
+                            </span>
+                            <span className="mt-0.5 block text-[11px] font-medium text-amber-200/90">
+                              ¡Voló hoy 31! 🔥
+                            </span>
+                          </div>
+                        </div>
+                        <span className="absolute left-3 top-3 rounded-full border border-red-400/50 bg-red-950/90 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-red-200">
+                          Agotado (0 uds)
+                        </span>
+                      </>
                     )}
 
                     {/* Indicador de existencias exactas (cuando tiene conteo registrado) */}
                     {!isOutOfStock && product.stock_quantity !== null && (
                       <span
-                        className={`absolute bottom-3 left-3 rounded-full border px-3 py-1 text-[11px] font-bold backdrop-blur-md ${
-                          product.stock_quantity <= 3
-                            ? "border-amber-400/60 bg-amber-950/85 text-amber-200"
+                        className={`absolute bottom-3 left-3 inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[11px] font-bold backdrop-blur-md ${
+                          product.stock_quantity <= 5
+                            ? "border-amber-400/60 bg-amber-950/90 text-amber-200"
                             : "border-emerald-400/40 bg-[#090807]/85 text-emerald-300"
                         }`}
                       >
-                        {product.stock_quantity <= 3
+                        {product.stock_quantity <= 5 && (
+                          <Flame className="h-3 w-3 text-amber-300" />
+                        )}
+                        {product.stock_quantity === 1
+                          ? "¡Última unidad!"
+                          : product.stock_quantity <= 5
                           ? `¡Solo quedan ${product.stock_quantity}!`
                           : `${product.stock_quantity} disponibles`}
                       </span>
@@ -582,20 +693,64 @@ export default function StorefrontClient({
                     </p>
 
                     <div className="mt-5 border-t border-white/10 pt-4">
+                      {/* Barra motivacional de escasez cuando quedan 5 o menos unidades */}
+                      {!isOutOfStock &&
+                        product.stock_quantity !== null &&
+                        product.stock_quantity <= 5 && (
+                          <div className="mb-3.5 rounded-xl border border-amber-400/30 bg-amber-500/10 p-2.5">
+                            <div className="flex items-center justify-between text-[11px] font-bold text-amber-200">
+                              <span className="inline-flex items-center gap-1">
+                                <Flame className="h-3.5 w-3.5 text-amber-400" />
+                                {product.stock_quantity === 1
+                                  ? "¡Corre! Es la última unidad"
+                                  : `¡Apresúrate! Solo quedan ${product.stock_quantity}`}
+                              </span>
+                              <span className="text-amber-300/90">Hoy 31</span>
+                            </div>
+                            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-black/50">
+                              <div
+                                className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500"
+                                style={{
+                                  width: `${Math.max(
+                                    18,
+                                    Math.min(100, product.stock_quantity * 20)
+                                  )}%`,
+                                }}
+                              />
+                            </div>
+                          </div>
+                        )}
+
                       {isOutOfStock ? (
-                        <div className="flex items-center justify-between">
-                          <span className="text-sm font-semibold text-red-300">
-                            Sin unidades hoy
-                          </span>
-                          <a
-                            href={buildInquiryWhatsAppUrl(product.name)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3.5 py-2 text-xs font-semibold text-[#E5DEC9] transition hover:border-[#25D366]/60 hover:text-[#25D366]"
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold uppercase tracking-wide text-red-300">
+                              Agotado por hoy
+                            </span>
+                            <a
+                              href={buildInquiryWhatsAppUrl(product.name)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#C9C1B4] hover:text-[#25D366]"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" />
+                              Preguntar
+                            </a>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOnlyAvailable(true);
+                              setSelectedCategory("Todos");
+                              document
+                                .getElementById("catalogo-31")
+                                ?.scrollIntoView({ behavior: "smooth" });
+                            }}
+                            className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-[#D4AF37]/45 bg-[#D4AF37]/10 px-4 py-2.5 text-xs font-extrabold text-[#F3D37A] transition hover:bg-[#D4AF37] hover:text-[#090807]"
                           >
-                            <MessageCircle className="h-3.5 w-3.5" />
-                            Consultar
-                          </a>
+                            ¡Se acabó rápido! Ver lo que aún queda
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
                         </div>
                       ) : !hasPrice ? (
                         /* Producto sin precio asignado: nunca permite agregar $0 al carrito */
