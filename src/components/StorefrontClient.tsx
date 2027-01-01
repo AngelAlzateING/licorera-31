@@ -460,7 +460,7 @@ export default function StorefrontClient({
               </div>
               <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/30 px-3 py-2">
                 <Truck className="h-4 w-4 shrink-0 text-[#F3D37A]" />
-                <span>Entrega rápida hoy 31</span>
+                <span>Domicilio a El Planchón · Gratis desde $40.000</span>
               </div>
               <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/30 px-3 py-2">
                 <Wallet className="h-4 w-4 shrink-0 text-[#F3D37A]" />
@@ -1169,9 +1169,27 @@ export default function StorefrontClient({
               )}
             </div>
 
-            {/* Footer fijo con comparacion de ahorro vs El Planchón, total y boton WhatsApp */}
+            {/* Footer fijo con comparacion de ahorro vs El Planchón, domicilio, total y boton WhatsApp */}
             {cart.length > 0 && !completedOrder && (
               <div className="border-t border-[#D4AF37]/25 bg-[#12100D] p-5">
+                {totalCOP >= 40000 ? (
+                  <div className="mb-2.5 flex items-center gap-2 rounded-xl border border-[#D4AF37]/35 bg-[#D4AF37]/10 px-3 py-1.5 text-xs font-bold text-[#F3D37A]">
+                    <Truck className="h-3.5 w-3.5 shrink-0" />
+                    ¡Domicilio GRATIS a El Planchón desbloqueado!
+                  </div>
+                ) : (
+                  <div className="mb-2.5 flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-[#C9C1B4]">
+                    <Truck className="h-3.5 w-3.5 shrink-0 text-[#F3D37A]" />
+                    <span>
+                      Te faltan{" "}
+                      <strong className="text-[#F3D37A]">
+                        {formatCOP(40000 - totalCOP)}
+                      </strong>{" "}
+                      para domicilio gratis (o domicilio $4.000)
+                    </span>
+                  </div>
+                )}
+
                 {totalSavingsCOP > 0 && (
                   <div className="mb-3 flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-950/30 px-3 py-2 text-xs">
                     <span className="text-[#C9C1B4]">
