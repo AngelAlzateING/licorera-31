@@ -21,6 +21,7 @@ import {
   Save,
   Sparkles,
   Trash2,
+  Upload,
   X,
   Zap,
 } from "lucide-react";
@@ -148,6 +149,7 @@ export default function AdminDashboardClient({
   const [modalOpen, setModalOpen] = useState(false);
   const [formState, setFormState] = useState<ProductFormState>(EMPTY_FORM);
   const [formSaving, setFormSaving] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   // Listas derivadas y KPIs
@@ -521,6 +523,35 @@ export default function AdminDashboardClient({
     });
     setFormError(null);
     setModalOpen(true);
+  };
+
+  // Subir foto directa desde celular/PC a /api/admin/upload (al instante, sin redesplegar)
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingPhoto(true);
+    setFormError(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/admin/upload", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFormError(data.error || "No se pudo subir la foto.");
+        return;
+      }
+      setFormState((prev) => ({ ...prev, image_url: data.url }));
+      showFeedback("Foto subida al instante ✅");
+    } catch {
+      setFormError("Error subiendo la foto.");
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = "";
+    }
   };
 
   // Guardar formulario de producto nuevo o editado
@@ -1683,17 +1714,30 @@ export default function AdminDashboardClient({
 
               <div>
                 <label className="mb-1 block text-xs text-[#C9C1B4]">
-                  URL de imagen limpia
+                  Foto del producto (sube desde tu celular o pega URL)
                 </label>
-                <input
-                  type="text"
-                  value={formState.image_url}
-                  onChange={(e) =>
-                    setFormState({ ...formState, image_url: e.target.value })
-                  }
-                  placeholder="/images/products/..."
-                  className="w-full rounded-xl border border-white/10 bg-[#0A0908] px-3.5 py-2.5 text-sm text-[#FAF7F2] outline-none focus:border-[#D4AF37]"
-                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={formState.image_url}
+                    onChange={(e) =>
+                      setFormState({ ...formState, image_url: e.target.value })
+                    }
+                    placeholder="/images/products/..."
+                    className="flex-1 rounded-xl border border-white/10 bg-[#0A0908] px-3.5 py-2.5 text-sm text-[#FAF7F2] outline-none focus:border-[#D4AF37]"
+                  />
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#D4AF37]/45 bg-[#D4AF37]/10 px-3 py-2.5 text-xs font-bold text-[#F3D37A] hover:bg-[#D4AF37]/20">
+                    <Upload className="h-3.5 w-3.5" />
+                    {uploadingPhoto ? "Subiendo..." : "Subir foto"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={(e) => void handlePhotoUpload(e)}
+                      className="hidden"
+                      disabled={uploadingPhoto}
+                    />
+                  </label>
+                </div>
               </div>
 
               <label className="flex items-center gap-2.5 pt-1 text-sm text-[#E5DEC9]">
